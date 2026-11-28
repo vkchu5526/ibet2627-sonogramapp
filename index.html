@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="manifest.json">
   <title>Sonogram App</title>
+  <script src="https://jsdelivr.net"></script>
   <style>
     :root {
       --bg: #0f0f12;
@@ -113,6 +114,7 @@
       width: 100%;
     }
     .btn:active { opacity: 0.85; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-sm {
       padding: 8px 12px;
       font-size: 14px;
@@ -254,11 +256,11 @@
 </head>
 <body>
 
-  <!-- log in -->
+  <!-- login -->
   <div id="loginView" class="view active">
     <div class="login-card">
       <h1>Sonogram</h1>
-      <p>Sign in to access your analyzer and saved libraries.</p>
+      <p>Cloud-synced analyzer for your team.</p>
 
       <div class="auth-tabs">
         <button class="auth-tab active" id="tabSignIn" onclick="setAuthMode('signin')">Log In</button>
@@ -266,7 +268,7 @@
       </div>
 
       <input type="text" id="usernameInput" placeholder="Username" autocomplete="username">
-      <input type="password" id="passwordInput" placeholder="Password" autocomplete="current-password">
+      <input type="password" id="passwordInput" placeholder="Password (min 6 chars)" autocomplete="current-password">
       <div class="error-msg" id="authError"></div>
       <button class="btn" id="authSubmitBtn">Log In</button>
     </div>
@@ -285,12 +287,12 @@
 
       <button class="hub-card" onclick="switchTab('imagesView')">
         <div class="hub-title">2. Saved Images Library</div>
-        <div class="hub-desc">View and download captured sonogram screenshots</div>
+        <div class="hub-desc">View and download cloud-synced sonogram screenshots</div>
       </button>
 
       <button class="hub-card" onclick="switchTab('audioView')">
         <div class="hub-title">3. Saved Audio Files</div>
-        <div class="hub-desc">Play back and download recorded audio clips</div>
+        <div class="hub-desc">Play back and download cloud-synced audio clips</div>
       </button>
 
       <button class="hub-card" onclick="switchTab('settingsView')">
@@ -363,22 +365,25 @@
 
   <script>
 
+    const SUPABASE_URL = 'https://supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_2WQr3bRLl9i3GZ3-RahZ8A_8dOiZyM-';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const BUCKET = 'sonogram-media';
+
     let authMode = 'signin';
-    let usersDB = JSON.parse(localStorage.getItem('sono_users_db') || '{}');
-    let currentUser = localStorage.getItem('sono_current_user') || '';
-    let savedImages = [];
-    let savedAudios = [];
+    let currentUser = null;
+    let displayName = '';
     let settings = JSON.parse(localStorage.getItem('sono_settings') || '{"fftSize":2048,"palette":"rainbow"}');
 
     const loginView = document.getElementById('loginView');
     const tabBar = document.getElementById('tabBar');
     const greetingText = document.getElementById('greetingText');
     const authError = document.getElementById('authError');
+    const authSubmitBtn = document.getElementById('authSubmitBtn');
 
-    async function hashPassword(pw) {
-      const msgBuffer = new TextEncoder().encode(pw);
-      const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-      return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+    function toInternalEmail(username) {
+      const clean = username.toLowerCase().replace(/[^a-z0-9._-]/g, '');
+      return `${clean}@sonogram.local`;
     }
 
     function setAuthMode(mode) {
@@ -386,46 +391,32 @@
       authError.textContent = '';
       document.getElementById('tabSignIn').classList.toggle('active', mode === 'signin');
       document.getElementById('tabSignUp').classList.toggle('active', mode === 'signup');
-      document.getElementById('authSubmitBtn').textContent = mode === 'signin' ? 'Log In' : 'Create Account';
-      document.getElementById('passwordInput').setAttribute('autocomplete', mode === 'signin' ? 'current-password' : 'new-password');
+      authSubmitBtn.textContent = mode === 'signin' ? 'Log In' : 'Create Account';
     }
 
-    function loadUserMedia() {
-      if (!currentUser) return;
-      savedImages = JSON.parse(localStorage.getItem(`sono_images_${currentUser}`) || '[]');
-      savedAudios = JSON.parse(localStorage.getItem(`sono_audios_${currentUser}`) || '[]');
-    }
-
-    function saveUserMedia() {
-      if (!currentUser) return;
-      localStorage.setItem(`sono_images_${currentUser}`, JSON.stringify(savedImages));
-      localStorage.setItem(`sono_audios_${currentUser}`, JSON.stringify(savedAudios));
-    }
-
-    function initApp() {
+    async function initApp() {
       document.getElementById('fftSelect').value = settings.fftSize;
       document.getElementById('colorSelect').value = settings.palette;
 
-      if (currentUser && usersDB[currentUser]) {
-        loadUserMedia();
-        showLoggedInHome();
+      const { data: { session } } = await sb.auth.getSession();
+      if (session && session.user) {
+        handleAuthenticatedUser(session.user);
       } else {
-        currentUser = '';
-        localStorage.removeItem('sono_current_user');
-        if (Object.keys(usersDB).length === 0) setAuthMode('signup');
         loginView.classList.add('active');
         tabBar.classList.remove('visible');
       }
     }
 
-    function showLoggedInHome() {
-      greetingText.textContent = `Hi, ${currentUser}!`;
-      document.getElementById('accountLabel').textContent = `Signed in as ${currentUser}`;
+    function handleAuthenticatedUser(user) {
+      currentUser = user;
+      displayName = user.user_metadata?.display_name || user.email.split('@')[0];
+      greetingText.textContent = `Hi, ${displayName}!`;
+      document.getElementById('accountLabel').textContent = `Signed in as ${displayName}`;
       tabBar.classList.add('visible');
       switchTab('homeView');
     }
 
-    document.getElementById('authSubmitBtn').onclick = async () => {
+    authSubmitBtn.onclick = async () => {
       const username = document.getElementById('usernameInput').value.trim();
       const password = document.getElementById('passwordInput').value;
       authError.textContent = '';
@@ -434,47 +425,50 @@
         authError.textContent = 'Please enter both a username and password.';
         return;
       }
+      if (password.length < 6) {
+        authError.textContent = 'Password must be at least 6 characters.';
+        return;
+      }
 
-      const hashed = await hashPassword(password);
+      const email = toInternalEmail(username);
+      authSubmitBtn.disabled = true;
+      authSubmitBtn.textContent = 'Please wait...';
 
       if (authMode === 'signup') {
-        if (usersDB[username]) {
-          authError.textContent = 'That username already exists. Switch to Log In.';
+        const { data, error } = await sb.auth.signUp({
+          email,
+          password,
+          options: { data: { display_name: username } }
+        });
+        authSubmitBtn.disabled = false;
+        authSubmitBtn.textContent = 'Create Account';
+        if (error) {
+          authError.textContent = error.message;
           return;
         }
-        if (password.length < 4) {
-          authError.textContent = 'Password must be at least 4 characters.';
-          return;
+        if (data.user) {
+          document.getElementById('passwordInput').value = '';
+          handleAuthenticatedUser(data.user);
         }
-        usersDB[username] = hashed;
-        localStorage.setItem('sono_users_db', JSON.stringify(usersDB));
-        currentUser = username;
-        localStorage.setItem('sono_current_user', currentUser);
-        document.getElementById('passwordInput').value = '';
-        loadUserMedia();
-        showLoggedInHome();
       } else {
-        if (!usersDB[username]) {
-          authError.textContent = 'Account not found. Tap Create Account first.';
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        authSubmitBtn.disabled = false;
+        authSubmitBtn.textContent = 'Log In';
+        if (error) {
+          authError.textContent = 'Invalid username or password.';
           return;
         }
-        if (usersDB[username] !== hashed) {
-          authError.textContent = 'Incorrect password.';
-          return;
+        if (data.user) {
+          document.getElementById('passwordInput').value = '';
+          handleAuthenticatedUser(data.user);
         }
-        currentUser = username;
-        localStorage.setItem('sono_current_user', currentUser);
-        document.getElementById('passwordInput').value = '';
-        loadUserMedia();
-        showLoggedInHome();
       }
     };
 
-    document.getElementById('logoutBtn').onclick = () => {
-      localStorage.removeItem('sono_current_user');
-      currentUser = '';
-      savedImages = [];
-      savedAudios = [];
+    document.getElementById('logoutBtn').onclick = async () => {
+      await sb.auth.signOut();
+      currentUser = null;
+      displayName = '';
       document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
       tabBar.classList.remove('visible');
       setAuthMode('signin');
@@ -538,20 +532,22 @@
     };
 
     saveImgBtn.onclick = () => {
-      const dataUrl = canvas.toDataURL('image/png');
-      savedImages.unshift({
-        id: Date.now(),
-        title: `Sonogram ${new Date().toLocaleTimeString()}`,
-        dataUrl
-      });
-      try {
-        saveUserMedia();
-        saveImgBtn.textContent = 'Saved';
-        setTimeout(() => saveImgBtn.textContent = 'Save Image', 1200);
-      } catch (e) {
-        alert('Storage full. Delete some older images from your library first.');
-        savedImages.shift();
-      }
+      if (!currentUser) return;
+      saveImgBtn.disabled = true;
+      saveImgBtn.textContent = 'Uploading...';
+
+      canvas.toBlob(async (blob) => {
+        const filePath = `${currentUser.id}/images/${Date.now()}.png`;
+        const { error } = await sb.storage.from(BUCKET).upload(filePath, blob, { contentType: 'image/png' });
+        saveImgBtn.disabled = false;
+        if (error) {
+          alert('Upload failed: ' + error.message);
+          saveImgBtn.textContent = 'Save Image';
+        } else {
+          saveImgBtn.textContent = 'Saved';
+          setTimeout(() => saveImgBtn.textContent = 'Save Image', 1200);
+        }
+      }, 'image/png');
     };
 
     recordAudioBtn.onclick = () => {
@@ -565,18 +561,17 @@
       } else {
         mediaRecorder.stop();
         isRecording = false;
-        recordAudioBtn.textContent = 'Record';
-        recordAudioBtn.className = 'btn btn-sm btn-red';
+        recordAudioBtn.textContent = 'Uploading...';
+        recordAudioBtn.disabled = true;
       }
     };
 
-       startMicBtn.onclick = async () => {
+    startMicBtn.onclick = async () => {
       if (micStarted) return;
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         micStarted = true;
-        startMicBtn.textContent = 'Live';
-        startMicBtn.disabled = true;
+        startMicBtn.style.display = 'none';
         pauseBtn.style.display = 'inline-block';
         saveImgBtn.style.display = 'inline-block';
         recordAudioBtn.style.display = 'inline-block';
@@ -585,23 +580,17 @@
         mediaRecorder.ondataavailable = (e) => {
           if (e.data.size > 0) audioChunks.push(e.data);
         };
-        mediaRecorder.onstop = () => {
-          const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            savedAudios.unshift({
-              id: Date.now(),
-              title: `Recording ${new Date().toLocaleTimeString()}`,
-              dataUrl: reader.result
-            });
-            try {
-              saveUserMedia();
-            } catch (e) {
-              alert('Audio clip too large for browser storage. Try recording shorter clips.');
-              savedAudios.shift();
-            }
-          };
-          reader.readAsDataURL(blob);
+        mediaRecorder.onstop = async () => {
+          const mimeType = mediaRecorder.mimeType || 'audio/webm';
+          const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+          const blob = new Blob(audioChunks, { type: mimeType });
+          const filePath = `${currentUser.id}/audio/${Date.now()}.${ext}`;
+
+          const { error } = await sb.storage.from(BUCKET).upload(filePath, blob, { contentType: mimeType });
+          recordAudioBtn.disabled = false;
+          recordAudioBtn.textContent = 'Record';
+          recordAudioBtn.className = 'btn btn-sm btn-red';
+          if (error) alert('Audio upload failed: ' + error.message);
         };
 
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -648,57 +637,73 @@
       }
     };
 
-    function renderImages() {
+    async function renderImages() {
       const container = document.getElementById('imagesList');
-      if (savedImages.length === 0) {
+      container.innerHTML = '<div class="empty-state">Loading cloud images...</div>';
+
+      const folder = `${currentUser.id}/images`;
+      const { data, error } = await sb.storage.from(BUCKET).list(folder, { sortBy: { column: 'created_at', order: 'desc' } });
+
+      if (error || !data || data.length === 0) {
         container.innerHTML = '<div class="empty-state">No saved images yet.<br>Open the Sonogram tab and tap <b>Save Image</b>.</div>';
         return;
       }
-      container.innerHTML = savedImages.map((item, idx) => `
-        <div class="media-card">
-          <img src="${item.dataUrl}" alt="${item.title}">
-          <div class="media-meta">
-            <span>${item.title}</span>
-            <div>
-              <a href="${item.dataUrl}" download="sonogram-${item.id}.png" class="btn btn-sm btn-secondary" style="text-decoration:none; margin-right:6px;">Download</a>
-              <button class="btn btn-sm btn-red" onclick="deleteImage(${idx})">Delete</button>
+
+      container.innerHTML = data.map(file => {
+        const path = `${folder}/${file.name}`;
+        const { data: { publicUrl } } = sb.storage.from(BUCKET).getPublicUrl(path);
+        const label = new Date(parseInt(file.name.split('.'), 10) || Date.now()).toLocaleString();
+        return `
+          <div class="media-card">
+            <img src="${publicUrl}" alt="Sonogram">
+            <div class="media-meta">
+              <span>${label}</span>
+              <div>
+                <a href="${publicUrl}" target="_blank" download="${file.name}" class="btn btn-sm btn-secondary" style="text-decoration:none; margin-right:6px;">Open</a>
+                <button class="btn btn-sm btn-red" onclick="deleteCloudFile('${path}', 'images')">Delete</button>
+              </div>
             </div>
           </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
-    function deleteImage(index) {
-      savedImages.splice(index, 1);
-      saveUserMedia();
-      renderImages();
-    }
-
-    function renderAudios() {
+    async function renderAudios() {
       const container = document.getElementById('audioList');
-      if (savedAudios.length === 0) {
+      container.innerHTML = '<div class="empty-state">Loading cloud audio...</div>';
+
+      const folder = `${currentUser.id}/audio`;
+      const { data, error } = await sb.storage.from(BUCKET).list(folder, { sortBy: { column: 'created_at', order: 'desc' } });
+
+      if (error || !data || data.length === 0) {
         container.innerHTML = '<div class="empty-state">No saved audio clips yet.<br>Open the Sonogram tab and tap <b>Record</b>.</div>';
         return;
       }
-      container.innerHTML = savedAudios.map((item, idx) => `
-        <div class="media-card">
-          <strong>${item.title}</strong>
-          <audio controls src="${item.dataUrl}"></audio>
-          <div class="media-meta">
-            <span>Saved Audio</span>
-            <div>
-              <a href="${item.dataUrl}" download="audio-${item.id}.webm" class="btn btn-sm btn-secondary" style="text-decoration:none; margin-right:6px;">Download</a>
-              <button class="btn btn-sm btn-red" onclick="deleteAudio(${idx})">Delete</button>
+
+      container.innerHTML = data.map(file => {
+        const path = `${folder}/${file.name}`;
+        const { data: { publicUrl } } = sb.storage.from(BUCKET).getPublicUrl(path);
+        const label = new Date(parseInt(file.name.split('.'), 10) || Date.now()).toLocaleString();
+        return `
+          <div class="media-card">
+            <strong>${label}</strong>
+            <audio controls src="${publicUrl}"></audio>
+            <div class="media-meta">
+              <span>Cloud Audio</span>
+              <div>
+                <a href="${publicUrl}" target="_blank" download="${file.name}" class="btn btn-sm btn-secondary" style="text-decoration:none; margin-right:6px;">Open</a>
+                <button class="btn btn-sm btn-red" onclick="deleteCloudFile('${path}', 'audio')">Delete</button>
+              </div>
             </div>
           </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
-    function deleteAudio(index) {
-      savedAudios.splice(index, 1);
-      saveUserMedia();
-      renderAudios();
+    async function deleteCloudFile(path, type) {
+      await sb.storage.from(BUCKET).remove([path]);
+      if (type === 'images') renderImages();
+      else renderAudios();
     }
 
     initApp();
