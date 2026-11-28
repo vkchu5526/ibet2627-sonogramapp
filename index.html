@@ -100,6 +100,11 @@
       outline: none;
     }
     input[type="text"]:focus, input[type="password"]:focus { border-color: var(--accent); }
+    input[type="range"] {
+      width: 100%;
+      margin: 6px 0 16px 0;
+      accent-color: var(--accent);
+    }
 
     .btn {
       background: var(--accent);
@@ -115,8 +120,8 @@
     .btn:active { opacity: 0.85; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-sm {
-      padding: 8px 12px;
-      font-size: 14px;
+      padding: 7px 11px;
+      font-size: 13px;
       border-radius: 8px;
       width: auto;
     }
@@ -161,21 +166,44 @@
       overflow: hidden;
     }
     .sono-header {
-      padding: 10px 12px;
+      padding: 8px 12px;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
       justify-content: space-between;
       align-items: center;
     }
-    .sono-controls { display: flex; gap: 6px; flex-wrap: wrap; }
-    #canvas {
+    .sono-controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .peak-badge {
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 5px 8px;
+      border-radius: 6px;
+    }
+    .canvas-wrap {
+      position: relative;
       flex: 1;
       width: 100%;
-      display: block;
       background: #000;
+      overflow: hidden;
+    }
+    canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #overlayCanvas {
+      pointer-events: auto;
+      touch-action: none;
     }
 
     h2.page-title { margin: 8px 0 16px 0; font-size: 24px; }
@@ -219,10 +247,15 @@
       margin-bottom: 16px;
     }
     .setting-group label {
-      display: block;
+      display: flex;
+      justify-content: space-between;
       font-weight: 600;
       margin-bottom: 8px;
       font-size: 15px;
+    }
+    .setting-val {
+      color: var(--accent);
+      font-weight: 600;
     }
 
     .tab-bar {
@@ -259,7 +292,7 @@
   <div id="loginView" class="view active">
     <div class="login-card">
       <h1>Sonogram</h1>
-      <p>Sonogram analyser for IBET research</p>
+      <p>Cloud-synced analyzer for your team.</p>
 
       <div class="auth-tabs">
         <button class="auth-tab active" id="tabSignIn" onclick="setAuthMode('signin')">Log In</button>
@@ -281,7 +314,7 @@
     <div class="hub-grid">
       <button class="hub-card" onclick="switchTab('sonogramView')">
         <div class="hub-title">1. Real-Time Sonogram</div>
-        <div class="hub-desc">Live microphone waterfall, capture snapshots & record audio</div>
+        <div class="hub-desc">Log/linear waterfall, Hz axis ruler, crosshair inspector & recording</div>
       </button>
 
       <button class="hub-card" onclick="switchTab('imagesView')">
@@ -296,56 +329,78 @@
 
       <button class="hub-card" onclick="switchTab('settingsView')">
         <div class="hub-title">4. Settings</div>
-        <div class="hub-desc">Adjust FFT resolution, color theme & account</div>
+        <div class="hub-desc">Frequency scale, gain/noise floor, FFT size & colormaps</div>
       </button>
     </div>
   </div>
 
-  <!-- sonogram -->
+   <!-- sonogram -->
   <div id="sonogramView" class="view">
     <div class="sono-header">
       <div class="sono-controls">
         <button class="btn btn-sm" id="startMicBtn">Start Mic</button>
         <button class="btn btn-sm btn-green" id="pauseBtn" style="display:none;">Pause</button>
+        <button class="btn btn-sm btn-secondary" id="clearBtn" style="display:none;">Clear</button>
+        <span class="peak-badge" id="peakReadout" style="display:none;">Peak: -- Hz</span>
       </div>
       <div class="sono-controls">
         <button class="btn btn-sm btn-secondary" id="saveImgBtn" style="display:none;">Save Image</button>
         <button class="btn btn-sm btn-red" id="recordAudioBtn" style="display:none;">Record</button>
       </div>
     </div>
-    <canvas id="canvas"></canvas>
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="canvas"></canvas>
+      <canvas id="overlayCanvas"></canvas>
+    </div>
   </div>
 
-  <!-- image lib -->
   <div id="imagesView" class="view">
     <h2 class="page-title">Saved Images</h2>
     <div id="imagesList"></div>
   </div>
 
-  <!-- audio lib -->
   <div id="audioView" class="view">
     <h2 class="page-title">Saved Audio Files</h2>
     <div id="audioList"></div>
   </div>
 
-  <!-- settings -->
   <div id="settingsView" class="view">
     <h2 class="page-title">Settings</h2>
 
     <div class="setting-group">
-      <label for="fftSelect">FFT Frequency Resolution</label>
-      <select id="fftSelect">
-        <option value="1024">1024 (Fastest response)</option>
-        <option value="2048" selected>2048 (Balanced - Default)</option>
-        <option value="4096">4096 (High pitch detail)</option>
+      <label for="scaleSelect">Frequency Axis Scale</label>
+      <select id="scaleSelect">
+        <option value="log" selected>Logarithmic (20 Hz - 20 kHz, Musical/Speech)</option>
+        <option value="linear">Linear (0 Hz - Nyquist Limit)</option>
       </select>
 
-      <label for="colorSelect">Color Palette</label>
+      <label for="fftSelect">FFT Frequency Resolution</label>
+      <select id="fftSelect">
+        <option value="1024">1024 (Fastest time response)</option>
+        <option value="2048">2048 (Balanced)</option>
+        <option value="4096" selected>4096 (High pitch detail - Recommended)</option>
+        <option value="8192">8192 (Ultra-fine pitch detail)</option>
+      </select>
+
+      <label for="colorSelect">Scientific Colormap</label>
       <select id="colorSelect">
-        <option value="rainbow" selected>Classic Thermal (Blue to Red)</option>
+        <option value="viridis" selected>Viridis (Perceptually Uniform)</option>
+        <option value="magma">Magma (Black - Purple - Orange - White)</option>
+        <option value="rainbow">Classic Thermal (Blue to Red)</option>
         <option value="green">Oscilloscope Green</option>
         <option value="grayscale">Monochrome Grayscale</option>
       </select>
+    </div>
+
+    <div class="setting-group">
+      <label for="minDbRange">Noise Floor Cutoff <span class="setting-val" id="minDbVal">-95 dB</span></label>
+      <input type="range" id="minDbRange" min="-120" max="-40" step="5" value="-95">
+
+      <label for="maxDbRange">Gain / Ceiling <span class="setting-val" id="maxDbVal">-25 dB</span></label>
+      <input type="range" id="maxDbRange" min="-60" max="0" step="5" value="-25">
+
+      <label for="smoothRange">Temporal Smoothing <span class="setting-val" id="smoothVal">0.0</span></label>
+      <input type="range" id="smoothRange" min="0" max="0.8" step="0.1" value="0">
     </div>
 
     <div class="setting-group">
@@ -361,15 +416,23 @@
     <button class="tab-btn" data-target="audioView" onclick="switchTab('audioView')">Audio</button>
     <button class="tab-btn" data-target="settingsView" onclick="switchTab('settingsView')">Settings</button>
   </nav>
+
   <script>
 
-    const SUPABASE_URL = 'https://wqcxsqxvoghdwopjkwox.supabase.co';
+    const SUPABASE_URL = 'https://supabase.co';
     const SUPABASE_KEY = 'sb_publishable_2WQr3bRLl9i3GZ3-RahZ8A_8dOiZyM-';
     const BUCKET = 'sonogram-media';
 
     let authMode = 'signin';
     let session = JSON.parse(localStorage.getItem('sono_sb_session') || 'null');
-    let settings = JSON.parse(localStorage.getItem('sono_settings') || '{"fftSize":2048,"palette":"rainbow"}');
+    let settings = Object.assign({
+      scale: 'log',
+      fftSize: 4096,
+      palette: 'viridis',
+      minDecibels: -95,
+      maxDecibels: -25,
+      smoothing: 0.0
+    }, JSON.parse(localStorage.getItem('sono_settings') || '{}'));
 
     const loginView = document.getElementById('loginView');
     const tabBar = document.getElementById('tabBar');
@@ -390,9 +453,27 @@
       authSubmitBtn.textContent = mode === 'signin' ? 'Log In' : 'Create Account';
     }
 
+    function saveSettings() {
+      localStorage.setItem('sono_settings', JSON.stringify(settings));
+      if (analyser) {
+        analyser.fftSize = settings.fftSize;
+        analyser.minDecibels = settings.minDecibels;
+        analyser.maxDecibels = settings.maxDecibels;
+        analyser.smoothingTimeConstant = settings.smoothing;
+      }
+      drawOverlay();
+    }
+
     function initApp() {
+      document.getElementById('scaleSelect').value = settings.scale;
       document.getElementById('fftSelect').value = settings.fftSize;
       document.getElementById('colorSelect').value = settings.palette;
+      document.getElementById('minDbRange').value = settings.minDecibels;
+      document.getElementById('minDbVal').textContent = `${settings.minDecibels} dB`;
+      document.getElementById('maxDbRange').value = settings.maxDecibels;
+      document.getElementById('maxDbVal').textContent = `${settings.maxDecibels} dB`;
+      document.getElementById('smoothRange').value = settings.smoothing;
+      document.getElementById('smoothVal').textContent = settings.smoothing.toFixed(1);
 
       if (session && session.access_token && session.user) {
         showLoggedInHome();
@@ -403,13 +484,13 @@
     }
 
     function showLoggedInHome() {
-      const name = session.user.user_metadata?.display_name || session.user.email.split('@');
+      const name = session.user.user_metadata?.display_name || session.user.email.split('@')[0];
       greetingText.textContent = `Hi, ${name}!`;
       document.getElementById('accountLabel').textContent = `Signed in as ${name}`;
       tabBar.classList.add('visible');
       switchTab('homeView');
     }
-    
+
     authSubmitBtn.onclick = async () => {
       const username = document.getElementById('usernameInput').value.trim();
       const password = document.getElementById('passwordInput').value;
@@ -454,7 +535,6 @@
           authError.textContent = data.error_description || data.msg || data.message || 'Authentication failed.';
           return;
         }
-
         if (!data.access_token) {
           authError.textContent = 'Turn off "Confirm email" in Supabase Auth settings, then try again.';
           return;
@@ -493,39 +573,208 @@
       if (viewId === 'audioView') renderAudios();
     }
 
-    document.getElementById('fftSelect').onchange = (e) => {
-      settings.fftSize = parseInt(e.target.value, 10);
-      localStorage.setItem('sono_settings', JSON.stringify(settings));
-      if (analyser) analyser.fftSize = settings.fftSize;
+    document.getElementById('scaleSelect').onchange = (e) => { settings.scale = e.target.value; saveSettings(); };
+    document.getElementById('fftSelect').onchange = (e) => { settings.fftSize = parseInt(e.target.value, 10); saveSettings(); };
+    document.getElementById('colorSelect').onchange = (e) => { settings.palette = e.target.value; saveSettings(); };
+    document.getElementById('minDbRange').oninput = (e) => {
+      settings.minDecibels = parseInt(e.target.value, 10);
+      if (settings.minDecibels >= settings.maxDecibels) settings.minDecibels = settings.maxDecibels - 5;
+      document.getElementById('minDbVal').textContent = `${settings.minDecibels} dB`;
+      saveSettings();
+    };
+    document.getElementById('maxDbRange').oninput = (e) => {
+      settings.maxDecibels = parseInt(e.target.value, 10);
+      if (settings.maxDecibels <= settings.minDecibels) settings.maxDecibels = settings.minDecibels + 5;
+      document.getElementById('maxDbVal').textContent = `${settings.maxDecibels} dB`;
+      saveSettings();
+    };
+    document.getElementById('smoothRange').oninput = (e) => {
+      settings.smoothing = parseFloat(e.target.value);
+      document.getElementById('smoothVal').textContent = settings.smoothing.toFixed(1);
+      saveSettings();
     };
 
-    document.getElementById('colorSelect').onchange = (e) => {
-      settings.palette = e.target.value;
-      localStorage.setItem('sono_settings', JSON.stringify(settings));
+    const COLORMAPS = {
+      viridis: [,
+ ,
+ ,
+ ,
+        [253, 231, 37]
+      ],
+      magma: [,
+ ,
+ ,
+ ,
+        [252, 253, 191]
+      ],
+      rainbow: [,
+ ,
+ ,
+ ,
+        [255, 30, 0]
+      ]
     };
 
+    function getColorRGB(v, palette) {
+      const t = v / 255;
+      if (palette === 'green') return [0, Math.round(t * 255), Math.round(t * 90)];
+      if (palette === 'grayscale') {
+        const g = Math.round(t * 255);
+        return [g, g, g];
+      }
+      const stops = COLORMAPS[palette] || COLORMAPS.viridis;
+      const scaled = t * (stops.length - 1);
+      const i = Math.min(stops.length - 2, Math.floor(scaled));
+      const f = scaled - i;
+      return [
+        Math.round(stops[i][0] + f * (stops[i + 1][0] - stops[i][0])),
+        Math.round(stops[i][1] + f * (stops[i + 1][1] - stops[i][1])),
+        Math.round(stops[i][2] + f * (stops[i + 1][2] - stops[i][2]))
+      ];
+    }
+
+    const canvasWrap = document.getElementById('canvasWrap');
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const overlayCanvas = document.getElementById('overlayCanvas');
+    const oCtx = overlayCanvas.getContext('2d');
+
     const startMicBtn = document.getElementById('startMicBtn');
     const pauseBtn = document.getElementById('pauseBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const peakReadout = document.getElementById('peakReadout');
     const saveImgBtn = document.getElementById('saveImgBtn');
     const recordAudioBtn = document.getElementById('recordAudioBtn');
 
     let isPaused = false;
     let micStarted = false;
+    let sampleRate = 48000;
     let analyser = null;
     let mediaRecorder = null;
     let audioChunks = [];
     let isRecording = false;
+    let crosshair = null;
+
+    const MIN_LOG_HZ = 20;
+    const MAX_LOG_HZ = 20000;
+
+    function yToFreq(y, height) {
+      const norm = 1 - (y / height);
+      if (settings.scale === 'log') {
+        return MIN_LOG_HZ * Math.pow(MAX_LOG_HZ / MIN_LOG_HZ, norm);
+      }
+      return norm * (sampleRate / 2);
+    }
+
+    function freqToY(freq, height) {
+      let norm;
+      if (settings.scale === 'log') {
+        norm = Math.log(freq / MIN_LOG_HZ) / Math.log(MAX_LOG_HZ / MIN_LOG_HZ);
+      } else {
+        norm = freq / (sampleRate / 2);
+      }
+      return (1 - norm) * height;
+    }
+
+    function freqToNote(freq) {
+      if (freq < 16 || freq > 16000) return '';
+      const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+      const midi = Math.round(12 * Math.log2(freq / 440) + 69);
+      const name = notes[((midi % 12) + 12) % 12];
+      const octave = Math.floor(midi / 12) - 1;
+      return `${name}${octave}`;
+    }
+
+    function formatHz(hz) {
+      return hz >= 1000 ? `${(hz / 1000).toFixed(hz >= 10000 ? 0 : 1)} kHz` : `${Math.round(hz)} Hz`;
+    }
+
+    function drawOverlay() {
+      const w = overlayCanvas.width;
+      const h = overlayCanvas.height;
+      if (!w || !h) return;
+      oCtx.clearRect(0, 0, w, h);
+
+      const ticks = settings.scale === 'log'
+        ? [50, 100, 200, 440, 1000, 2000, 4000, 8000, 16000]
+        :;
+
+      oCtx.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif';
+      oCtx.textAlign = 'right';
+      oCtx.textBaseline = 'middle';
+
+      ticks.forEach(hz => {
+        if (hz > sampleRate / 2) return;
+        const y = Math.round(freqToY(hz, h));
+        if (y < 14 || y > h - 14) return;
+
+        oCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        oCtx.beginPath();
+        oCtx.moveTo(0, y);
+        oCtx.lineTo(w, y);
+        oCtx.stroke();
+
+        const label = formatHz(hz);
+        const textW = oCtx.measureText(label).width;
+        oCtx.fillStyle = 'rgba(15, 15, 18, 0.72)';
+        oCtx.fillRect(w - textW - 12, y - 8, textW + 8, 16);
+
+        oCtx.fillStyle = 'rgba(245, 245, 247, 0.9)';
+        oCtx.fillText(label, w - 8, y);
+      });
+
+      if (crosshair) {
+        const { x, y } = crosshair;
+        oCtx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        oCtx.lineWidth = 1;
+        oCtx.beginPath();
+        oCtx.moveTo(0, y);
+        oCtx.lineTo(w, y);
+        oCtx.moveTo(x, 0);
+        oCtx.lineTo(x, h);
+        oCtx.stroke();
+
+        const hz = yToFreq(y, h);
+        const note = freqToNote(hz);
+        const info = `${formatHz(hz)}${note ? ' (' + note + ')' : ''}`;
+        oCtx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
+        const boxW = oCtx.measureText(info).width + 14;
+        const boxX = Math.min(w - boxW - 8, Math.max(8, x + 8));
+        const boxY = y > 36 ? y - 28 : y + 10;
+
+        oCtx.fillStyle = 'rgba(10, 132, 255, 0.92)';
+        oCtx.fillRect(boxX, boxY, boxW, 22);
+        oCtx.fillStyle = '#fff';
+        oCtx.textAlign = 'left';
+        oCtx.fillText(info, boxX + 7, boxY + 11);
+      }
+    }
+
+    function updateCrosshair(e) {
+      const rect = overlayCanvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      crosshair = {
+        x: Math.max(0, Math.min(overlayCanvas.width, clientX - rect.left)),
+        y: Math.max(0, Math.min(overlayCanvas.height, clientY - rect.top))
+      };
+      drawOverlay();
+    }
+
+    overlayCanvas.addEventListener('pointerdown', updateCrosshair);
+    overlayCanvas.addEventListener('pointermove', (e) => { if (e.buttons > 0) updateCrosshair(e); });
+    overlayCanvas.addEventListener('dblclick', () => { crosshair = null; drawOverlay(); });
 
     function resizeCanvas() {
-      const headerHeight = document.querySelector('.sono-header').offsetHeight || 52;
-      const tabHeight = 60;
-      const newWidth = window.innerWidth;
-      const newHeight = window.innerHeight - headerHeight - tabHeight;
-      if (canvas.width !== newWidth || canvas.height !== newHeight) {
-        canvas.width = newWidth;
-        canvas.height = Math.max(200, newHeight);
+      const rect = canvasWrap.getBoundingClientRect();
+      const newW = Math.floor(rect.width) || window.innerWidth;
+      const newH = Math.max(200, Math.floor(rect.height) || (window.innerHeight - 112));
+      if (canvas.width !== newW || canvas.height !== newH) {
+        canvas.width = newW;
+        canvas.height = newH;
+        overlayCanvas.width = newW;
+        overlayCanvas.height = newH;
+        drawOverlay();
       }
     }
     window.addEventListener('resize', resizeCanvas);
@@ -534,6 +783,13 @@
       isPaused = !isPaused;
       pauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
       pauseBtn.className = isPaused ? 'btn btn-sm btn-orange' : 'btn btn-sm btn-green';
+    };
+
+    clearBtn.onclick = () => {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      crosshair = null;
+      drawOverlay();
     };
 
     async function uploadToSupabase(path, blob, contentType) {
@@ -557,7 +813,14 @@
       saveImgBtn.disabled = true;
       saveImgBtn.textContent = 'Uploading...';
 
-      canvas.toBlob(async (blob) => {
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = canvas.width;
+      exportCanvas.height = canvas.height;
+      const eCtx = exportCanvas.getContext('2d');
+      eCtx.drawImage(canvas, 0, 0);
+      eCtx.drawImage(overlayCanvas, 0, 0);
+
+      exportCanvas.toBlob(async (blob) => {
         try {
           const filePath = `${session.user.id}/images/${Date.now()}.png`;
           await uploadToSupabase(filePath, blob, 'image/png');
@@ -572,7 +835,7 @@
       }, 'image/png');
     };
 
-    recordAudioBtn.onclick = () => {
+       recordAudioBtn.onclick = () => {
       if (!mediaRecorder) return;
       if (!isRecording) {
         audioChunks = [];
@@ -595,6 +858,8 @@
         micStarted = true;
         startMicBtn.style.display = 'none';
         pauseBtn.style.display = 'inline-block';
+        clearBtn.style.display = 'inline-block';
+        peakReadout.style.display = 'inline-block';
         saveImgBtn.style.display = 'inline-block';
         recordAudioBtn.style.display = 'inline-block';
 
@@ -620,15 +885,19 @@
         };
 
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        sampleRate = audioCtx.sampleRate;
         const source = audioCtx.createMediaStreamSource(stream);
         analyser = audioCtx.createAnalyser();
         analyser.fftSize = settings.fftSize;
-        analyser.smoothingTimeConstant = 0.0;
+        analyser.minDecibels = settings.minDecibels;
+        analyser.maxDecibels = settings.maxDecibels;
+        analyser.smoothingTimeConstant = settings.smoothing;
         source.connect(analyser);
 
         resizeCanvas();
+        let frameCount = 0;
 
-            function draw() {
+        function draw() {
           requestAnimationFrame(draw);
           if (isPaused) return;
 
@@ -636,26 +905,43 @@
           const dataArray = new Uint8Array(bufferLength);
           analyser.getByteFrequencyData(dataArray);
 
-          const imgData = ctx.getImageData(1, 0, canvas.width - 1, canvas.height);
+          if (++frameCount % 6 === 0) {
+            let maxVal = 0;
+            let maxBin = 0;
+            for (let i = 1; i < bufferLength; i++) {
+              if (dataArray[i] > maxVal) {
+                maxVal = dataArray[i];
+                maxBin = i;
+              }
+            }
+            if (maxVal > 15) {
+              const peakHz = (maxBin * (sampleRate / 2)) / bufferLength;
+              peakReadout.textContent = `Peak: ${formatHz(peakHz)}`;
+            } else {
+              peakReadout.textContent = 'Peak: -- Hz';
+            }
+          }
+
+          const w = canvas.width;
+          const h = canvas.height;
+          const imgData = ctx.getImageData(1, 0, w - 1, h);
           ctx.putImageData(imgData, 0, 0);
 
-          for (let y = 0; y < canvas.height; y++) {
-            const binIndex = Math.floor(((canvas.height - 1 - y) / canvas.height) * bufferLength);
-            const value = dataArray[binIndex];
-            const ratio = value / 255;
+          const colImg = ctx.createImageData(1, h);
+          const pixels = colImg.data;
+          const nyquist = sampleRate / 2;
 
-            if (settings.palette === 'green') {
-              ctx.fillStyle = `rgb(0, ${Math.floor(ratio * 255)}, ${Math.floor(ratio * 80)})`;
-            } else if (settings.palette === 'grayscale') {
-              const g = Math.floor(ratio * 255);
-              ctx.fillStyle = `rgb(${g}, ${g}, ${g})`;
-            } else {
-              const hue = 240 - ratio * 240;
-              const lightness = ratio * 60;
-              ctx.fillStyle = `hsl(${hue}, 100%, ${lightness}%)`;
-            }
-            ctx.fillRect(canvas.width - 1, y, 1, 1);
+          for (let y = 0; y < h; y++) {
+            const freq = yToFreq(y, h);
+            const binIndex = Math.min(bufferLength - 1, Math.max(0, Math.floor((freq / nyquist) * bufferLength)));
+            const [r, g, b] = getColorRGB(dataArray[binIndex], settings.palette);
+            const p = y * 4;
+            pixels[p] = r;
+            pixels[p + 1] = g;
+            pixels[p + 2] = b;
+            pixels[p + 3] = 255;
           }
+          ctx.putImageData(colImg, w - 1, 0);
         }
         draw();
       } catch (err) {
@@ -693,7 +979,7 @@
       container.innerHTML = files.map(file => {
         const path = `${folder}/${file.name}`;
         const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
-        const label = new Date(parseInt(file.name.split('.'), 10) || Date.now()).toLocaleString();
+        const label = new Date(parseInt(file.name.split('.')[0], 10) || Date.now()).toLocaleString();
         return `
           <div class="media-card">
             <img src="${publicUrl}" alt="Sonogram">
@@ -724,7 +1010,7 @@
       container.innerHTML = files.map(file => {
         const path = `${folder}/${file.name}`;
         const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
-        const label = new Date(parseInt(file.name.split('.'), 10) || Date.now()).toLocaleString();
+        const label = new Date(parseInt(file.name.split('.')[0], 10) || Date.now()).toLocaleString();
         return `
           <div class="media-card">
             <strong>${label}</strong>
