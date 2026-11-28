@@ -39,7 +39,7 @@
       flex: 1;
       flex-direction: column;
       overflow-y: auto;
-      padding: 20px 18px 90px 18px;
+      padding: 20px 18px 84px 18px;
     }
     .view.active { display: flex; }
 
@@ -58,8 +58,37 @@
       max-width: 360px;
     }
     .login-card h1 { margin: 0 0 8px 0; font-size: 26px; }
-    .login-card p { margin: 0 0 24px 0; color: var(--muted); font-size: 15px; }
-    input[type="text"], select {
+    .login-card p { margin: 0 0 20px 0; color: var(--muted); font-size: 14px; }
+    .auth-tabs {
+      display: flex;
+      background: var(--bg);
+      border-radius: 10px;
+      padding: 4px;
+      margin-bottom: 18px;
+      border: 1px solid var(--border);
+    }
+    .auth-tab {
+      flex: 1;
+      background: none;
+      border: none;
+      color: var(--muted);
+      padding: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .auth-tab.active {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+    .error-msg {
+      color: var(--red);
+      font-size: 13px;
+      margin-bottom: 12px;
+      min-height: 18px;
+    }
+    input[type="text"], input[type="password"], select {
       width: 100%;
       padding: 14px;
       border-radius: 12px;
@@ -67,10 +96,10 @@
       background: var(--bg);
       color: var(--text);
       font-size: 16px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       outline: none;
     }
-    input[type="text"]:focus { border-color: var(--accent); }
+    input[type="text"]:focus, input[type="password"]:focus { border-color: var(--accent); }
 
     .btn {
       background: var(--accent);
@@ -120,25 +149,14 @@
       color: var(--text);
       cursor: pointer;
       display: flex;
-      align-items: center;
-      gap: 16px;
+      flex-direction: column;
     }
     .hub-card:active { background: var(--surface-hover); }
-    .hub-icon {
-      font-size: 28px;
-      width: 48px;
-      height: 48px;
-      background: var(--bg);
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .hub-title { font-size: 17px; font-weight: 700; margin-bottom: 3px; }
+    .hub-title { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
     .hub-desc { font-size: 13px; color: var(--muted); }
 
     #sonogramView {
-      padding: 0 0 68px 0;
+      padding: 0 0 60px 0;
       overflow: hidden;
     }
     .sono-header {
@@ -211,7 +229,7 @@
       bottom: 0;
       left: 0;
       right: 0;
-      height: 68px;
+      height: 60px;
       background: rgba(28, 28, 33, 0.95);
       backdrop-filter: blur(12px);
       border-top: 1px solid var(--border);
@@ -226,28 +244,31 @@
       background: none;
       border: none;
       color: var(--muted);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      font-size: 11px;
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      padding: 6px 10px;
+      padding: 10px 12px;
     }
-    .tab-btn span.icon { font-size: 20px; }
     .tab-btn.active { color: var(--accent); }
   </style>
 </head>
 <body>
 
-  <!-- greeting -->
+  <!-- log in -->
   <div id="loginView" class="view active">
     <div class="login-card">
       <h1>Sonogram</h1>
-      <p>Sign in to access your real-time analyzer and saved libraries.</p>
-      <input type="text" id="usernameInput" placeholder="Enter your name..." autocomplete="off">
-      <button class="btn" id="loginBtn">Log In</button>
+      <p>Sign in to access your analyzer and saved libraries.</p>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabSignIn" onclick="setAuthMode('signin')">Log In</button>
+        <button class="auth-tab" id="tabSignUp" onclick="setAuthMode('signup')">Create Account</button>
+      </div>
+
+      <input type="text" id="usernameInput" placeholder="Username" autocomplete="username">
+      <input type="password" id="passwordInput" placeholder="Password" autocomplete="current-password">
+      <div class="error-msg" id="authError"></div>
+      <button class="btn" id="authSubmitBtn">Log In</button>
     </div>
   </div>
 
@@ -258,35 +279,23 @@
 
     <div class="hub-grid">
       <button class="hub-card" onclick="switchTab('sonogramView')">
-        <div class="hub-icon">📊</div>
-        <div>
-          <div class="hub-title">1. Real-Time Sonogram</div>
-          <div class="hub-desc">Live microphone waterfall, capture snapshots & record audio</div>
-        </div>
+        <div class="hub-title">1. Real-Time Sonogram</div>
+        <div class="hub-desc">Live microphone waterfall, capture snapshots & record audio</div>
       </button>
 
       <button class="hub-card" onclick="switchTab('imagesView')">
-        <div class="hub-icon">🖼️</div>
-        <div>
-          <div class="hub-title">2. Saved Images Library</div>
-          <div class="hub-desc">View and download captured sonogram screenshots</div>
-        </div>
+        <div class="hub-title">2. Saved Images Library</div>
+        <div class="hub-desc">View and download captured sonogram screenshots</div>
       </button>
 
       <button class="hub-card" onclick="switchTab('audioView')">
-        <div class="hub-icon">🎙️</div>
-        <div>
-          <div class="hub-title">3. Saved Audio Files</div>
-          <div class="hub-desc">Play back and download recorded audio clips</div>
-        </div>
+        <div class="hub-title">3. Saved Audio Files</div>
+        <div class="hub-desc">Play back and download recorded audio clips</div>
       </button>
 
       <button class="hub-card" onclick="switchTab('settingsView')">
-        <div class="hub-icon">⚙️</div>
-        <div>
-          <div class="hub-title">4. Settings</div>
-          <div class="hub-desc">Adjust FFT resolution, color theme & account</div>
-        </div>
+        <div class="hub-title">4. Settings</div>
+        <div class="hub-desc">Adjust FFT resolution, color theme & account</div>
       </button>
     </div>
   </div>
@@ -299,14 +308,14 @@
         <button class="btn btn-sm btn-green" id="pauseBtn" style="display:none;">Pause</button>
       </div>
       <div class="sono-controls">
-        <button class="btn btn-sm btn-secondary" id="saveImgBtn" style="display:none;">📸 Save Image</button>
-        <button class="btn btn-sm btn-red" id="recordAudioBtn" style="display:none;">⏺ Record</button>
+        <button class="btn btn-sm btn-secondary" id="saveImgBtn" style="display:none;">Save Image</button>
+        <button class="btn btn-sm btn-red" id="recordAudioBtn" style="display:none;">Record</button>
       </div>
     </div>
     <canvas id="canvas"></canvas>
   </div>
 
-  <!-- images lib -->
+  <!-- image lib -->
   <div id="imagesView" class="view">
     <h2 class="page-title">Saved Images</h2>
     <div id="imagesList"></div>
@@ -332,50 +341,78 @@
 
       <label for="colorSelect">Color Palette</label>
       <select id="colorSelect">
-        <option value="rainbow" selected>Classic Thermal (Blue → Red)</option>
+        <option value="rainbow" selected>Classic Thermal (Blue to Red)</option>
         <option value="green">Oscilloscope Green</option>
         <option value="grayscale">Monochrome Grayscale</option>
       </select>
     </div>
 
     <div class="setting-group">
-      <label>Account</label>
-      <button class="btn btn-secondary" id="logoutBtn">Log Out / Switch User</button>
+      <label id="accountLabel">Account</label>
+      <button class="btn btn-secondary" id="logoutBtn">Log Out</button>
     </div>
   </div>
 
-  <!-- tab bar -->
   <nav class="tab-bar" id="tabBar">
-    <button class="tab-btn active" data-target="homeView" onclick="switchTab('homeView')"> <span>Home</span>
-    </button>
-    <button class="tab-btn" data-target="sonogramView" onclick="switchTab('sonogramView')"> <span>Sonogram</span>
-    </button>
-    <button class="tab-btn" data-target="imagesView" onclick="switchTab('imagesView')"> <span>Images</span>
-    </button>
-    <button class="tab-btn" data-target="audioView" onclick="switchTab('audioView')"> <span>Audio</span>
-    </button>
-    <button class="tab-btn" data-target="settingsView" onclick="switchTab('settingsView')"> <span>Settings</span>
-    </button>
+    <button class="tab-btn active" data-target="homeView" onclick="switchTab('homeView')">Home</button>
+    <button class="tab-btn" data-target="sonogramView" onclick="switchTab('sonogramView')">Sonogram</button>
+    <button class="tab-btn" data-target="imagesView" onclick="switchTab('imagesView')">Images</button>
+    <button class="tab-btn" data-target="audioView" onclick="switchTab('audioView')">Audio</button>
+    <button class="tab-btn" data-target="settingsView" onclick="switchTab('settingsView')">Settings</button>
   </nav>
 
   <script>
 
-    let currentUser = localStorage.getItem('sono_user') || '';
-    let savedImages = JSON.parse(localStorage.getItem('sono_images') || '[]');
-    let savedAudios = JSON.parse(localStorage.getItem('sono_audios') || '[]');
+    let authMode = 'signin';
+    let usersDB = JSON.parse(localStorage.getItem('sono_users_db') || '{}');
+    let currentUser = localStorage.getItem('sono_current_user') || '';
+    let savedImages = [];
+    let savedAudios = [];
     let settings = JSON.parse(localStorage.getItem('sono_settings') || '{"fftSize":2048,"palette":"rainbow"}');
 
     const loginView = document.getElementById('loginView');
     const tabBar = document.getElementById('tabBar');
     const greetingText = document.getElementById('greetingText');
+    const authError = document.getElementById('authError');
+
+    async function hashPassword(pw) {
+      const msgBuffer = new TextEncoder().encode(pw);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+      return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      authError.textContent = '';
+      document.getElementById('tabSignIn').classList.toggle('active', mode === 'signin');
+      document.getElementById('tabSignUp').classList.toggle('active', mode === 'signup');
+      document.getElementById('authSubmitBtn').textContent = mode === 'signin' ? 'Log In' : 'Create Account';
+      document.getElementById('passwordInput').setAttribute('autocomplete', mode === 'signin' ? 'current-password' : 'new-password');
+    }
+
+    function loadUserMedia() {
+      if (!currentUser) return;
+      savedImages = JSON.parse(localStorage.getItem(`sono_images_${currentUser}`) || '[]');
+      savedAudios = JSON.parse(localStorage.getItem(`sono_audios_${currentUser}`) || '[]');
+    }
+
+    function saveUserMedia() {
+      if (!currentUser) return;
+      localStorage.setItem(`sono_images_${currentUser}`, JSON.stringify(savedImages));
+      localStorage.setItem(`sono_audios_${currentUser}`, JSON.stringify(savedAudios));
+    }
 
     function initApp() {
       document.getElementById('fftSelect').value = settings.fftSize;
       document.getElementById('colorSelect').value = settings.palette;
 
-      if (currentUser) {
+      if (currentUser && usersDB[currentUser]) {
+        loadUserMedia();
         showLoggedInHome();
       } else {
+        currentUser = '';
+        localStorage.removeItem('sono_current_user');
+        if (Object.keys(usersDB).length === 0) setAuthMode('signup');
         loginView.classList.add('active');
         tabBar.classList.remove('visible');
       }
@@ -383,23 +420,64 @@
 
     function showLoggedInHome() {
       greetingText.textContent = `Hi, ${currentUser}!`;
+      document.getElementById('accountLabel').textContent = `Signed in as ${currentUser}`;
       tabBar.classList.add('visible');
       switchTab('homeView');
     }
 
-    document.getElementById('loginBtn').onclick = () => {
-      const name = document.getElementById('usernameInput').value.trim();
-      if (!name) return alert('Please enter your name first!');
-      currentUser = name;
-      localStorage.setItem('sono_user', currentUser);
-      showLoggedInHome();
+    document.getElementById('authSubmitBtn').onclick = async () => {
+      const username = document.getElementById('usernameInput').value.trim();
+      const password = document.getElementById('passwordInput').value;
+      authError.textContent = '';
+
+      if (!username || !password) {
+        authError.textContent = 'Please enter both a username and password.';
+        return;
+      }
+
+      const hashed = await hashPassword(password);
+
+      if (authMode === 'signup') {
+        if (usersDB[username]) {
+          authError.textContent = 'That username already exists. Switch to Log In.';
+          return;
+        }
+        if (password.length < 4) {
+          authError.textContent = 'Password must be at least 4 characters.';
+          return;
+        }
+        usersDB[username] = hashed;
+        localStorage.setItem('sono_users_db', JSON.stringify(usersDB));
+        currentUser = username;
+        localStorage.setItem('sono_current_user', currentUser);
+        document.getElementById('passwordInput').value = '';
+        loadUserMedia();
+        showLoggedInHome();
+      } else {
+        if (!usersDB[username]) {
+          authError.textContent = 'Account not found. Tap Create Account first.';
+          return;
+        }
+        if (usersDB[username] !== hashed) {
+          authError.textContent = 'Incorrect password.';
+          return;
+        }
+        currentUser = username;
+        localStorage.setItem('sono_current_user', currentUser);
+        document.getElementById('passwordInput').value = '';
+        loadUserMedia();
+        showLoggedInHome();
+      }
     };
 
     document.getElementById('logoutBtn').onclick = () => {
-      localStorage.removeItem('sono_user');
+      localStorage.removeItem('sono_current_user');
       currentUser = '';
+      savedImages = [];
+      savedAudios = [];
       document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
       tabBar.classList.remove('visible');
+      setAuthMode('signin');
       loginView.classList.add('active');
     };
 
@@ -443,7 +521,7 @@
 
     function resizeCanvas() {
       const headerHeight = document.querySelector('.sono-header').offsetHeight || 52;
-      const tabHeight = 68;
+      const tabHeight = 60;
       const newWidth = window.innerWidth;
       const newHeight = window.innerHeight - headerHeight - tabHeight;
       if (canvas.width !== newWidth || canvas.height !== newHeight) {
@@ -467,11 +545,11 @@
         dataUrl
       });
       try {
-        localStorage.setItem('sono_images', JSON.stringify(savedImages));
-        saveImgBtn.textContent = '✓ Saved!';
-        setTimeout(() => saveImgBtn.textContent = '📸 Save Image', 1200);
+        saveUserMedia();
+        saveImgBtn.textContent = 'Saved';
+        setTimeout(() => saveImgBtn.textContent = 'Save Image', 1200);
       } catch (e) {
-        alert('Storage full! Delete some older images from your library first.');
+        alert('Storage full. Delete some older images from your library first.');
         savedImages.shift();
       }
     };
@@ -482,17 +560,17 @@
         audioChunks = [];
         mediaRecorder.start();
         isRecording = true;
-        recordAudioBtn.textContent = '⏹ Stop';
+        recordAudioBtn.textContent = 'Stop';
         recordAudioBtn.className = 'btn btn-sm btn-orange';
       } else {
         mediaRecorder.stop();
         isRecording = false;
-        recordAudioBtn.textContent = '⏺ Record';
+        recordAudioBtn.textContent = 'Record';
         recordAudioBtn.className = 'btn btn-sm btn-red';
       }
     };
 
-    startMicBtn.onclick = async () => {
+       startMicBtn.onclick = async () => {
       if (micStarted) return;
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -503,7 +581,6 @@
         saveImgBtn.style.display = 'inline-block';
         recordAudioBtn.style.display = 'inline-block';
 
-        // Setup Audio Recorder
         mediaRecorder = new MediaRecorder(stream);
         mediaRecorder.ondataavailable = (e) => {
           if (e.data.size > 0) audioChunks.push(e.data);
@@ -518,9 +595,9 @@
               dataUrl: reader.result
             });
             try {
-              localStorage.setItem('sono_audios', JSON.stringify(savedAudios));
+              saveUserMedia();
             } catch (e) {
-              alert('Audio clip too large for browser storage! Try recording shorter clips.');
+              alert('Audio clip too large for browser storage. Try recording shorter clips.');
               savedAudios.shift();
             }
           };
@@ -574,7 +651,7 @@
     function renderImages() {
       const container = document.getElementById('imagesList');
       if (savedImages.length === 0) {
-        container.innerHTML = '<div class="empty-state">No saved images yet.<br>Open the Sonogram tab and tap <b>Save Image</b>!</div>';
+        container.innerHTML = '<div class="empty-state">No saved images yet.<br>Open the Sonogram tab and tap <b>Save Image</b>.</div>';
         return;
       }
       container.innerHTML = savedImages.map((item, idx) => `
@@ -593,14 +670,14 @@
 
     function deleteImage(index) {
       savedImages.splice(index, 1);
-      localStorage.setItem('sono_images', JSON.stringify(savedImages));
+      saveUserMedia();
       renderImages();
     }
 
     function renderAudios() {
       const container = document.getElementById('audioList');
       if (savedAudios.length === 0) {
-        container.innerHTML = '<div class="empty-state">No saved audio clips yet.<br>Open the Sonogram tab and tap <b>Record</b>!</div>';
+        container.innerHTML = '<div class="empty-state">No saved audio clips yet.<br>Open the Sonogram tab and tap <b>Record</b>.</div>';
         return;
       }
       container.innerHTML = savedAudios.map((item, idx) => `
@@ -620,7 +697,7 @@
 
     function deleteAudio(index) {
       savedAudios.splice(index, 1);
-      localStorage.setItem('sono_audios', JSON.stringify(savedAudios));
+      saveUserMedia();
       renderAudios();
     }
 
