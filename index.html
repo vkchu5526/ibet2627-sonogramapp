@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
+  <title>Sonogram</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    header {
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #1c1c1e;
+      border-bottom: 1px solid #2c2c2e;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+    }
+    button {
+      background: #0a84ff;
+      color: white;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled {
+      background: #3a3a3c;
+      color: #8e8e93;
+    }
+    #pauseBtn {
+      background: #30d158;
+      display: none;
+    }
+    canvas {
+      flex: 1;
+      width: 100%;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Real-Time Sonogram</strong>
+    <div class="controls">
+      <button id="pauseBtn">Pause</button>
+      <button id="startBtn">Start Mic</button>
+    </div>
+  </header>
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+    let isPaused = false;
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight - document.querySelector('header').offsetHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    pauseBtn.onclick = () => {
+      isPaused = !isPaused;
+      pauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
+      pauseBtn.style.background = isPaused ? '#ff9f0a' : '#30d158';
+    };
+
+    startBtn.onclick = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        startBtn.disabled = true;
+        startBtn.textContent = 'Live';
+        pauseBtn.style.display = 'inline-block';
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const source = audioCtx.createMediaStreamSource(stream);
+
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        analyser.smoothingTimeConstant = 0.0;
+        source.connect(analyser);
+
+        const bufferLength = analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLength);
+
+        function draw() {
+          requestAnimationFrame(draw);
+          if (isPaused) return;
+
+          analyser.getByteFrequencyData(dataArray);
+
+          const imgData = ctx.getImageData(1, 0, canvas.width - 1, canvas.height);
+          ctx.putImageData(imgData, 0, 0);
+
+          for (let y = 0; y < canvas.height; y++) {
+            const binIndex = Math.floor(((canvas.height - 1 - y) / canvas.height) * bufferLength);
+            const value = dataArray[binIndex];
+            const hue = 240 - (value / 255) * 240;
+            const lightness = (value / 255) * 60;
+            ctx.fillStyle = `hsl(${hue}, 100%, ${lightness}%)`;
+            ctx.fillRect(canvas.width - 1, y, 1, 1);
+          }
+        }
+        draw();
+      } catch (err) {
+        alert('Microphone access denied or unavailable: ' + err.message);
+      }
+    };
+  </script>
+</body>
+</html>
