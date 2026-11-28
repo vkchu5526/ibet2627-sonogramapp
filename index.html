@@ -7,7 +7,6 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="manifest.json">
   <title>Sonogram App</title>
-  <script src="https://jsdelivr.net"></script>
   <style>
     :root {
       --bg: #0f0f12;
@@ -362,17 +361,14 @@
     <button class="tab-btn" data-target="audioView" onclick="switchTab('audioView')">Audio</button>
     <button class="tab-btn" data-target="settingsView" onclick="switchTab('settingsView')">Settings</button>
   </nav>
-
   <script>
 
     const SUPABASE_URL = 'https://supabase.co';
     const SUPABASE_KEY = 'sb_publishable_2WQr3bRLl9i3GZ3-RahZ8A_8dOiZyM-';
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     const BUCKET = 'sonogram-media';
 
     let authMode = 'signin';
-    let currentUser = null;
-    let displayName = '';
+    let session = JSON.parse(localStorage.getItem('sono_sb_session') || 'null');
     let settings = JSON.parse(localStorage.getItem('sono_settings') || '{"fftSize":2048,"palette":"rainbow"}');
 
     const loginView = document.getElementById('loginView');
@@ -394,28 +390,26 @@
       authSubmitBtn.textContent = mode === 'signin' ? 'Log In' : 'Create Account';
     }
 
-    async function initApp() {
+    function initApp() {
       document.getElementById('fftSelect').value = settings.fftSize;
       document.getElementById('colorSelect').value = settings.palette;
 
-      const { data: { session } } = await sb.auth.getSession();
-      if (session && session.user) {
-        handleAuthenticatedUser(session.user);
+      if (session && session.access_token && session.user) {
+        showLoggedInHome();
       } else {
         loginView.classList.add('active');
         tabBar.classList.remove('visible');
       }
     }
 
-    function handleAuthenticatedUser(user) {
-      currentUser = user;
-      displayName = user.user_metadata?.display_name || user.email.split('@')[0];
-      greetingText.textContent = `Hi, ${displayName}!`;
-      document.getElementById('accountLabel').textContent = `Signed in as ${displayName}`;
+    function showLoggedInHome() {
+      const name = session.user.user_metadata?.display_name || session.user.email.split('@');
+      greetingText.textContent = `Hi, ${name}!`;
+      document.getElementById('accountLabel').textContent = `Signed in as ${name}`;
       tabBar.classList.add('visible');
       switchTab('homeView');
     }
-
+    
     authSubmitBtn.onclick = async () => {
       const username = document.getElementById('usernameInput').value.trim();
       const password = document.getElementById('passwordInput').value;
@@ -432,43 +426,54 @@
 
       const email = toInternalEmail(username);
       authSubmitBtn.disabled = true;
-      authSubmitBtn.textContent = 'Please wait...';
+      authSubmitBtn.textContent = 'Connecting...';
 
-      if (authMode === 'signup') {
-        const { data, error } = await sb.auth.signUp({
-          email,
-          password,
-          options: { data: { display_name: username } }
+      try {
+        const endpoint = authMode === 'signup'
+          ? `${SUPABASE_URL}/auth/v1/signup`
+          : `${SUPABASE_URL}/auth/v1/token?grant_type=password`;
+
+        const bodyPayload = authMode === 'signup'
+          ? { email, password, data: { display_name: username } }
+          : { email, password };
+
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'apikey': SUPABASE_KEY,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(bodyPayload)
         });
+
+        const data = await res.json();
         authSubmitBtn.disabled = false;
-        authSubmitBtn.textContent = 'Create Account';
-        if (error) {
-          authError.textContent = error.message;
+        authSubmitBtn.textContent = authMode === 'signin' ? 'Log In' : 'Create Account';
+
+        if (!res.ok) {
+          authError.textContent = data.error_description || data.msg || data.message || 'Authentication failed.';
           return;
         }
-        if (data.user) {
-          document.getElementById('passwordInput').value = '';
-          handleAuthenticatedUser(data.user);
-        }
-      } else {
-        const { data, error } = await sb.auth.signInWithPassword({ email, password });
-        authSubmitBtn.disabled = false;
-        authSubmitBtn.textContent = 'Log In';
-        if (error) {
-          authError.textContent = 'Invalid username or password.';
+
+        if (!data.access_token) {
+          authError.textContent = 'Turn off "Confirm email" in Supabase Auth settings, then try again.';
           return;
         }
-        if (data.user) {
-          document.getElementById('passwordInput').value = '';
-          handleAuthenticatedUser(data.user);
-        }
+
+        session = data;
+        localStorage.setItem('sono_sb_session', JSON.stringify(session));
+        document.getElementById('passwordInput').value = '';
+        showLoggedInHome();
+      } catch (err) {
+        authSubmitBtn.disabled = false;
+        authSubmitBtn.textContent = authMode === 'signin' ? 'Log In' : 'Create Account';
+        authError.textContent = 'Network error: ' + err.message;
       }
     };
 
-    document.getElementById('logoutBtn').onclick = async () => {
-      await sb.auth.signOut();
-      currentUser = null;
-      displayName = '';
+    document.getElementById('logoutBtn').onclick = () => {
+      localStorage.removeItem('sono_sb_session');
+      session = null;
       document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
       tabBar.classList.remove('visible');
       setAuthMode('signin');
@@ -531,21 +536,38 @@
       pauseBtn.className = isPaused ? 'btn btn-sm btn-orange' : 'btn btn-sm btn-green';
     };
 
+    async function uploadToSupabase(path, blob, contentType) {
+      const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': contentType
+        },
+        body: blob
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || err.error || 'Upload failed');
+      }
+    }
+
     saveImgBtn.onclick = () => {
-      if (!currentUser) return;
+      if (!session) return;
       saveImgBtn.disabled = true;
       saveImgBtn.textContent = 'Uploading...';
 
       canvas.toBlob(async (blob) => {
-        const filePath = `${currentUser.id}/images/${Date.now()}.png`;
-        const { error } = await sb.storage.from(BUCKET).upload(filePath, blob, { contentType: 'image/png' });
-        saveImgBtn.disabled = false;
-        if (error) {
-          alert('Upload failed: ' + error.message);
-          saveImgBtn.textContent = 'Save Image';
-        } else {
+        try {
+          const filePath = `${session.user.id}/images/${Date.now()}.png`;
+          await uploadToSupabase(filePath, blob, 'image/png');
           saveImgBtn.textContent = 'Saved';
           setTimeout(() => saveImgBtn.textContent = 'Save Image', 1200);
+        } catch (err) {
+          alert('Upload failed: ' + err.message);
+          saveImgBtn.textContent = 'Save Image';
+        } finally {
+          saveImgBtn.disabled = false;
         }
       }, 'image/png');
     };
@@ -584,13 +606,17 @@
           const mimeType = mediaRecorder.mimeType || 'audio/webm';
           const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
           const blob = new Blob(audioChunks, { type: mimeType });
-          const filePath = `${currentUser.id}/audio/${Date.now()}.${ext}`;
+          const filePath = `${session.user.id}/audio/${Date.now()}.${ext}`;
 
-          const { error } = await sb.storage.from(BUCKET).upload(filePath, blob, { contentType: mimeType });
-          recordAudioBtn.disabled = false;
-          recordAudioBtn.textContent = 'Record';
-          recordAudioBtn.className = 'btn btn-sm btn-red';
-          if (error) alert('Audio upload failed: ' + error.message);
+          try {
+            await uploadToSupabase(filePath, blob, mimeType);
+          } catch (err) {
+            alert('Audio upload failed: ' + err.message);
+          } finally {
+            recordAudioBtn.disabled = false;
+            recordAudioBtn.textContent = 'Record';
+            recordAudioBtn.className = 'btn btn-sm btn-red';
+          }
         };
 
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -602,7 +628,7 @@
 
         resizeCanvas();
 
-        function draw() {
+            function draw() {
           requestAnimationFrame(draw);
           if (isPaused) return;
 
@@ -637,21 +663,36 @@
       }
     };
 
+    async function listFolder(folder) {
+      const res = await fetch(`${SUPABASE_URL}/storage/v1/object/list/${BUCKET}`, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ prefix: folder + '/', limit: 100, sortBy: { column: 'created_at', order: 'desc' } })
+      });
+      if (!res.ok) return [];
+      const files = await res.json();
+      return files.filter(f => f.name && f.id);
+    }
+
     async function renderImages() {
       const container = document.getElementById('imagesList');
       container.innerHTML = '<div class="empty-state">Loading cloud images...</div>';
 
-      const folder = `${currentUser.id}/images`;
-      const { data, error } = await sb.storage.from(BUCKET).list(folder, { sortBy: { column: 'created_at', order: 'desc' } });
+      const folder = `${session.user.id}/images`;
+      const files = await listFolder(folder);
 
-      if (error || !data || data.length === 0) {
+      if (files.length === 0) {
         container.innerHTML = '<div class="empty-state">No saved images yet.<br>Open the Sonogram tab and tap <b>Save Image</b>.</div>';
         return;
       }
 
-      container.innerHTML = data.map(file => {
+      container.innerHTML = files.map(file => {
         const path = `${folder}/${file.name}`;
-        const { data: { publicUrl } } = sb.storage.from(BUCKET).getPublicUrl(path);
+        const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
         const label = new Date(parseInt(file.name.split('.'), 10) || Date.now()).toLocaleString();
         return `
           <div class="media-card">
@@ -672,17 +713,17 @@
       const container = document.getElementById('audioList');
       container.innerHTML = '<div class="empty-state">Loading cloud audio...</div>';
 
-      const folder = `${currentUser.id}/audio`;
-      const { data, error } = await sb.storage.from(BUCKET).list(folder, { sortBy: { column: 'created_at', order: 'desc' } });
+      const folder = `${session.user.id}/audio`;
+      const files = await listFolder(folder);
 
-      if (error || !data || data.length === 0) {
+      if (files.length === 0) {
         container.innerHTML = '<div class="empty-state">No saved audio clips yet.<br>Open the Sonogram tab and tap <b>Record</b>.</div>';
         return;
       }
 
-      container.innerHTML = data.map(file => {
+      container.innerHTML = files.map(file => {
         const path = `${folder}/${file.name}`;
-        const { data: { publicUrl } } = sb.storage.from(BUCKET).getPublicUrl(path);
+        const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${path}`;
         const label = new Date(parseInt(file.name.split('.'), 10) || Date.now()).toLocaleString();
         return `
           <div class="media-card">
@@ -701,7 +742,13 @@
     }
 
     async function deleteCloudFile(path, type) {
-      await sb.storage.from(BUCKET).remove([path]);
+      await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`, {
+        method: 'DELETE',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${session.access_token}`
+        }
+      });
       if (type === 'images') renderImages();
       else renderAudios();
     }
