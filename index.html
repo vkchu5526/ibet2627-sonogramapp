@@ -6,108 +6,542 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="manifest.json">
-  <title>Sonogram</title>
+  <title>Sonogram App</title>
   <style>
+    :root {
+      --bg: #0f0f12;
+      --surface: #1c1c21;
+      --surface-hover: #27272e;
+      --border: #2e2e36;
+      --accent: #0a84ff;
+      --green: #30d158;
+      --red: #ff453a;
+      --orange: #ff9f0a;
+      --text: #f5f5f7;
+      --muted: #8e8e93;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
     body {
       margin: 0;
-      background: #111;
-      color: #fff;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      height: 100dvh;
       display: flex;
       flex-direction: column;
-      height: 100vh;
       overflow: hidden;
     }
-    header {
-      padding: 12px 16px;
-      display: flex;
-      justify-content: space-between;
+
+    .view {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 20px 18px 90px 18px;
+    }
+    .view.active { display: flex; }
+
+    #loginView {
+      justify-content: center;
       align-items: center;
-      background: #1c1c1e;
-      border-bottom: 1px solid #2c2c2e;
+      text-align: center;
+      padding: 24px;
     }
-    .controls {
-      display: flex;
-      gap: 8px;
+    .login-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 24px;
+      width: 100%;
+      max-width: 360px;
     }
-    button {
-      background: #0a84ff;
-      color: white;
+    .login-card h1 { margin: 0 0 8px 0; font-size: 26px; }
+    .login-card p { margin: 0 0 24px 0; color: var(--muted); font-size: 15px; }
+    input[type="text"], select {
+      width: 100%;
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 16px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+
+    .btn {
+      background: var(--accent);
+      color: #fff;
       border: none;
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 15px;
+      padding: 14px 18px;
+      border-radius: 12px;
+      font-size: 16px;
       font-weight: 600;
       cursor: pointer;
+      width: 100%;
     }
-    button:disabled {
-      background: #3a3a3c;
-      color: #8e8e93;
+    .btn:active { opacity: 0.85; }
+    .btn-sm {
+      padding: 8px 12px;
+      font-size: 14px;
+      border-radius: 8px;
+      width: auto;
     }
-    #pauseBtn {
-      background: #30d158;
-      display: none;
+    .btn-green { background: var(--green); }
+    .btn-red { background: var(--red); }
+    .btn-orange { background: var(--orange); }
+    .btn-secondary { background: var(--surface-hover); color: var(--text); border: 1px solid var(--border); }
+
+    .greeting {
+      font-size: 36px;
+      font-weight: 800;
+      margin: 16px 0 6px 0;
+      letter-spacing: -0.5px;
     }
-    canvas {
+    .sub-greeting {
+      color: var(--muted);
+      font-size: 15px;
+      margin: 0 0 24px 0;
+    }
+    .hub-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    .hub-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      text-align: left;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .hub-card:active { background: var(--surface-hover); }
+    .hub-icon {
+      font-size: 28px;
+      width: 48px;
+      height: 48px;
+      background: var(--bg);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .hub-title { font-size: 17px; font-weight: 700; margin-bottom: 3px; }
+    .hub-desc { font-size: 13px; color: var(--muted); }
+
+    #sonogramView {
+      padding: 0 0 68px 0;
+      overflow: hidden;
+    }
+    .sono-header {
+      padding: 10px 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .sono-controls { display: flex; gap: 6px; flex-wrap: wrap; }
+    #canvas {
       flex: 1;
       width: 100%;
       display: block;
+      background: #000;
     }
+
+    h2.page-title { margin: 8px 0 16px 0; font-size: 24px; }
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      margin-top: 60px;
+      font-size: 15px;
+    }
+    .media-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .media-card img {
+      width: 100%;
+      border-radius: 8px;
+      display: block;
+      margin-bottom: 10px;
+      border: 1px solid var(--border);
+    }
+    .media-card audio {
+      width: 100%;
+      margin: 8px 0;
+    }
+    .media-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .setting-group {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .setting-group label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 8px;
+      font-size: 15px;
+    }
+
+    .tab-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 68px;
+      background: rgba(28, 28, 33, 0.95);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      display: none;
+      justify-content: space-around;
+      align-items: center;
+      padding-bottom: env(safe-area-inset-bottom);
+      z-index: 100;
+    }
+    .tab-bar.visible { display: flex; }
+    .tab-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 6px 10px;
+    }
+    .tab-btn span.icon { font-size: 20px; }
+    .tab-btn.active { color: var(--accent); }
   </style>
 </head>
 <body>
-  <header>
-    <strong>Real-Time Sonogram</strong>
-    <div class="controls">
-      <button id="pauseBtn">Pause</button>
-      <button id="startBtn">Start Mic</button>
+
+  <!-- greeting -->
+  <div id="loginView" class="view active">
+    <div class="login-card">
+      <h1>Sonogram</h1>
+      <p>Sign in to access your real-time analyzer and saved libraries.</p>
+      <input type="text" id="usernameInput" placeholder="Enter your name..." autocomplete="off">
+      <button class="btn" id="loginBtn">Log In</button>
     </div>
-  </header>
-  <canvas id="canvas"></canvas>
+  </div>
+
+  <!-- home -->
+  <div id="homeView" class="view">
+    <h1 class="greeting" id="greetingText">Hi!</h1>
+    <p class="sub-greeting">What would you like to open?</p>
+
+    <div class="hub-grid">
+      <button class="hub-card" onclick="switchTab('sonogramView')">
+        <div class="hub-icon">📊</div>
+        <div>
+          <div class="hub-title">1. Real-Time Sonogram</div>
+          <div class="hub-desc">Live microphone waterfall, capture snapshots & record audio</div>
+        </div>
+      </button>
+
+      <button class="hub-card" onclick="switchTab('imagesView')">
+        <div class="hub-icon">🖼️</div>
+        <div>
+          <div class="hub-title">2. Saved Images Library</div>
+          <div class="hub-desc">View and download captured sonogram screenshots</div>
+        </div>
+      </button>
+
+      <button class="hub-card" onclick="switchTab('audioView')">
+        <div class="hub-icon">🎙️</div>
+        <div>
+          <div class="hub-title">3. Saved Audio Files</div>
+          <div class="hub-desc">Play back and download recorded audio clips</div>
+        </div>
+      </button>
+
+      <button class="hub-card" onclick="switchTab('settingsView')">
+        <div class="hub-icon">⚙️</div>
+        <div>
+          <div class="hub-title">4. Settings</div>
+          <div class="hub-desc">Adjust FFT resolution, color theme & account</div>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- sonogram -->
+  <div id="sonogramView" class="view">
+    <div class="sono-header">
+      <div class="sono-controls">
+        <button class="btn btn-sm" id="startMicBtn">Start Mic</button>
+        <button class="btn btn-sm btn-green" id="pauseBtn" style="display:none;">Pause</button>
+      </div>
+      <div class="sono-controls">
+        <button class="btn btn-sm btn-secondary" id="saveImgBtn" style="display:none;">📸 Save Image</button>
+        <button class="btn btn-sm btn-red" id="recordAudioBtn" style="display:none;">⏺ Record</button>
+      </div>
+    </div>
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <!-- images lib -->
+  <div id="imagesView" class="view">
+    <h2 class="page-title">Saved Images</h2>
+    <div id="imagesList"></div>
+  </div>
+
+  <!-- audio lib -->
+  <div id="audioView" class="view">
+    <h2 class="page-title">Saved Audio Files</h2>
+    <div id="audioList"></div>
+  </div>
+
+  <!-- settings -->
+  <div id="settingsView" class="view">
+    <h2 class="page-title">Settings</h2>
+
+    <div class="setting-group">
+      <label for="fftSelect">FFT Frequency Resolution</label>
+      <select id="fftSelect">
+        <option value="1024">1024 (Fastest response)</option>
+        <option value="2048" selected>2048 (Balanced - Default)</option>
+        <option value="4096">4096 (High pitch detail)</option>
+      </select>
+
+      <label for="colorSelect">Color Palette</label>
+      <select id="colorSelect">
+        <option value="rainbow" selected>Classic Thermal (Blue → Red)</option>
+        <option value="green">Oscilloscope Green</option>
+        <option value="grayscale">Monochrome Grayscale</option>
+      </select>
+    </div>
+
+    <div class="setting-group">
+      <label>Account</label>
+      <button class="btn btn-secondary" id="logoutBtn">Log Out / Switch User</button>
+    </div>
+  </div>
+
+  <!-- tab bar -->
+  <nav class="tab-bar" id="tabBar">
+    <button class="tab-btn active" data-target="homeView" onclick="switchTab('homeView')"> <span>Home</span>
+    </button>
+    <button class="tab-btn" data-target="sonogramView" onclick="switchTab('sonogramView')"> <span>Sonogram</span>
+    </button>
+    <button class="tab-btn" data-target="imagesView" onclick="switchTab('imagesView')"> <span>Images</span>
+    </button>
+    <button class="tab-btn" data-target="audioView" onclick="switchTab('audioView')"> <span>Audio</span>
+    </button>
+    <button class="tab-btn" data-target="settingsView" onclick="switchTab('settingsView')"> <span>Settings</span>
+    </button>
+  </nav>
 
   <script>
-    const startBtn = document.getElementById('startBtn');
-    const pauseBtn = document.getElementById('pauseBtn');
+
+    let currentUser = localStorage.getItem('sono_user') || '';
+    let savedImages = JSON.parse(localStorage.getItem('sono_images') || '[]');
+    let savedAudios = JSON.parse(localStorage.getItem('sono_audios') || '[]');
+    let settings = JSON.parse(localStorage.getItem('sono_settings') || '{"fftSize":2048,"palette":"rainbow"}');
+
+    const loginView = document.getElementById('loginView');
+    const tabBar = document.getElementById('tabBar');
+    const greetingText = document.getElementById('greetingText');
+
+    function initApp() {
+      document.getElementById('fftSelect').value = settings.fftSize;
+      document.getElementById('colorSelect').value = settings.palette;
+
+      if (currentUser) {
+        showLoggedInHome();
+      } else {
+        loginView.classList.add('active');
+        tabBar.classList.remove('visible');
+      }
+    }
+
+    function showLoggedInHome() {
+      greetingText.textContent = `Hi, ${currentUser}!`;
+      tabBar.classList.add('visible');
+      switchTab('homeView');
+    }
+
+    document.getElementById('loginBtn').onclick = () => {
+      const name = document.getElementById('usernameInput').value.trim();
+      if (!name) return alert('Please enter your name first!');
+      currentUser = name;
+      localStorage.setItem('sono_user', currentUser);
+      showLoggedInHome();
+    };
+
+    document.getElementById('logoutBtn').onclick = () => {
+      localStorage.removeItem('sono_user');
+      currentUser = '';
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      tabBar.classList.remove('visible');
+      loginView.classList.add('active');
+    };
+
+    function switchTab(viewId) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById(viewId).classList.add('active');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.target === viewId);
+      });
+
+      if (viewId === 'sonogramView') resizeCanvas();
+      if (viewId === 'imagesView') renderImages();
+      if (viewId === 'audioView') renderAudios();
+    }
+
+    document.getElementById('fftSelect').onchange = (e) => {
+      settings.fftSize = parseInt(e.target.value, 10);
+      localStorage.setItem('sono_settings', JSON.stringify(settings));
+      if (analyser) analyser.fftSize = settings.fftSize;
+    };
+
+    document.getElementById('colorSelect').onchange = (e) => {
+      settings.palette = e.target.value;
+      localStorage.setItem('sono_settings', JSON.stringify(settings));
+    };
+
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const startMicBtn = document.getElementById('startMicBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const saveImgBtn = document.getElementById('saveImgBtn');
+    const recordAudioBtn = document.getElementById('recordAudioBtn');
 
     let isPaused = false;
+    let micStarted = false;
+    let analyser = null;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let isRecording = false;
 
-    function resize() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight - document.querySelector('header').offsetHeight;
+    function resizeCanvas() {
+      const headerHeight = document.querySelector('.sono-header').offsetHeight || 52;
+      const tabHeight = 68;
+      const newWidth = window.innerWidth;
+      const newHeight = window.innerHeight - headerHeight - tabHeight;
+      if (canvas.width !== newWidth || canvas.height !== newHeight) {
+        canvas.width = newWidth;
+        canvas.height = Math.max(200, newHeight);
+      }
     }
-    window.addEventListener('resize', resize);
-    resize();
+    window.addEventListener('resize', resizeCanvas);
 
     pauseBtn.onclick = () => {
       isPaused = !isPaused;
       pauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
-      pauseBtn.style.background = isPaused ? '#ff9f0a' : '#30d158';
+      pauseBtn.className = isPaused ? 'btn btn-sm btn-orange' : 'btn btn-sm btn-green';
     };
 
-    startBtn.onclick = async () => {
+    saveImgBtn.onclick = () => {
+      const dataUrl = canvas.toDataURL('image/png');
+      savedImages.unshift({
+        id: Date.now(),
+        title: `Sonogram ${new Date().toLocaleTimeString()}`,
+        dataUrl
+      });
+      try {
+        localStorage.setItem('sono_images', JSON.stringify(savedImages));
+        saveImgBtn.textContent = '✓ Saved!';
+        setTimeout(() => saveImgBtn.textContent = '📸 Save Image', 1200);
+      } catch (e) {
+        alert('Storage full! Delete some older images from your library first.');
+        savedImages.shift();
+      }
+    };
+
+    recordAudioBtn.onclick = () => {
+      if (!mediaRecorder) return;
+      if (!isRecording) {
+        audioChunks = [];
+        mediaRecorder.start();
+        isRecording = true;
+        recordAudioBtn.textContent = '⏹ Stop';
+        recordAudioBtn.className = 'btn btn-sm btn-orange';
+      } else {
+        mediaRecorder.stop();
+        isRecording = false;
+        recordAudioBtn.textContent = '⏺ Record';
+        recordAudioBtn.className = 'btn btn-sm btn-red';
+      }
+    };
+
+    startMicBtn.onclick = async () => {
+      if (micStarted) return;
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        startBtn.disabled = true;
-        startBtn.textContent = 'Live';
+        micStarted = true;
+        startMicBtn.textContent = 'Live';
+        startMicBtn.disabled = true;
         pauseBtn.style.display = 'inline-block';
+        saveImgBtn.style.display = 'inline-block';
+        recordAudioBtn.style.display = 'inline-block';
+
+        // Setup Audio Recorder
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) audioChunks.push(e.data);
+        };
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            savedAudios.unshift({
+              id: Date.now(),
+              title: `Recording ${new Date().toLocaleTimeString()}`,
+              dataUrl: reader.result
+            });
+            try {
+              localStorage.setItem('sono_audios', JSON.stringify(savedAudios));
+            } catch (e) {
+              alert('Audio clip too large for browser storage! Try recording shorter clips.');
+              savedAudios.shift();
+            }
+          };
+          reader.readAsDataURL(blob);
+        };
 
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         const source = audioCtx.createMediaStreamSource(stream);
-
-        const analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 2048;
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = settings.fftSize;
         analyser.smoothingTimeConstant = 0.0;
         source.connect(analyser);
 
-        const bufferLength = analyser.frequencyBinCount;
-        const dataArray = new Uint8Array(bufferLength);
+        resizeCanvas();
 
         function draw() {
           requestAnimationFrame(draw);
           if (isPaused) return;
 
+          const bufferLength = analyser.frequencyBinCount;
+          const dataArray = new Uint8Array(bufferLength);
           analyser.getByteFrequencyData(dataArray);
 
           const imgData = ctx.getImageData(1, 0, canvas.width - 1, canvas.height);
@@ -116,17 +550,81 @@
           for (let y = 0; y < canvas.height; y++) {
             const binIndex = Math.floor(((canvas.height - 1 - y) / canvas.height) * bufferLength);
             const value = dataArray[binIndex];
-            const hue = 240 - (value / 255) * 240;
-            const lightness = (value / 255) * 60;
-            ctx.fillStyle = `hsl(${hue}, 100%, ${lightness}%)`;
+            const ratio = value / 255;
+
+            if (settings.palette === 'green') {
+              ctx.fillStyle = `rgb(0, ${Math.floor(ratio * 255)}, ${Math.floor(ratio * 80)})`;
+            } else if (settings.palette === 'grayscale') {
+              const g = Math.floor(ratio * 255);
+              ctx.fillStyle = `rgb(${g}, ${g}, ${g})`;
+            } else {
+              const hue = 240 - ratio * 240;
+              const lightness = ratio * 60;
+              ctx.fillStyle = `hsl(${hue}, 100%, ${lightness}%)`;
+            }
             ctx.fillRect(canvas.width - 1, y, 1, 1);
           }
         }
         draw();
       } catch (err) {
-        alert('Microphone access denied or unavailable: ' + err.message);
+        alert('Microphone access denied: ' + err.message);
       }
     };
+
+    function renderImages() {
+      const container = document.getElementById('imagesList');
+      if (savedImages.length === 0) {
+        container.innerHTML = '<div class="empty-state">No saved images yet.<br>Open the Sonogram tab and tap <b>Save Image</b>!</div>';
+        return;
+      }
+      container.innerHTML = savedImages.map((item, idx) => `
+        <div class="media-card">
+          <img src="${item.dataUrl}" alt="${item.title}">
+          <div class="media-meta">
+            <span>${item.title}</span>
+            <div>
+              <a href="${item.dataUrl}" download="sonogram-${item.id}.png" class="btn btn-sm btn-secondary" style="text-decoration:none; margin-right:6px;">Download</a>
+              <button class="btn btn-sm btn-red" onclick="deleteImage(${idx})">Delete</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function deleteImage(index) {
+      savedImages.splice(index, 1);
+      localStorage.setItem('sono_images', JSON.stringify(savedImages));
+      renderImages();
+    }
+
+    function renderAudios() {
+      const container = document.getElementById('audioList');
+      if (savedAudios.length === 0) {
+        container.innerHTML = '<div class="empty-state">No saved audio clips yet.<br>Open the Sonogram tab and tap <b>Record</b>!</div>';
+        return;
+      }
+      container.innerHTML = savedAudios.map((item, idx) => `
+        <div class="media-card">
+          <strong>${item.title}</strong>
+          <audio controls src="${item.dataUrl}"></audio>
+          <div class="media-meta">
+            <span>Saved Audio</span>
+            <div>
+              <a href="${item.dataUrl}" download="audio-${item.id}.webm" class="btn btn-sm btn-secondary" style="text-decoration:none; margin-right:6px;">Download</a>
+              <button class="btn btn-sm btn-red" onclick="deleteAudio(${idx})">Delete</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function deleteAudio(index) {
+      savedAudios.splice(index, 1);
+      localStorage.setItem('sono_audios', JSON.stringify(savedAudios));
+      renderAudios();
+    }
+
+    initApp();
   </script>
 </body>
 </html>
